@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import tempfile
 import uuid
 from dataclasses import dataclass
 
@@ -72,7 +73,7 @@ def docker_command(sample: str, mode: str, seconds: int, image: str, name: str) 
 def parse_frames(stdout: str) -> tuple[int | None, str, str, str]:
     """Split the framed stdout written by sandbox/detonate.sh."""
     exit_status = None
-    sections = {"TRACE": [], "HOSTTRACE": [], "OUTPUT": []}
+    sections = {"TRACE": [], "HOSTTRACE": [], "OUTPUT": [], "ERROR": []}
     current = None
     for line in stdout.splitlines():
         if line.startswith("===SPECIMEN-EXIT==="):
@@ -86,6 +87,8 @@ def parse_frames(stdout: str) -> tuple[int | None, str, str, str]:
             continue
         if current in sections:
             sections[current].append(line)
+    if sections["ERROR"]:
+        return exit_status, "", "", "SANDBOX ERROR: " + "\n".join(sections["ERROR"]).strip()
     return (
         exit_status,
         "\n".join(sections["TRACE"]).strip(),
@@ -98,15 +101,24 @@ def detonate(sample: str, mode: str, seconds: int = 30, image: str = DEFAULT_IMA
     if shutil.which("docker") is None:
         return Detonation(mode, None, False, "", "", "", error="docker is not installed")
     name = f"specimen-{uuid.uuid4().hex[:12]}"
-    command = docker_command(sample, mode, seconds, image, name)
-    try:
-        proc = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=seconds + 30)
-    except subprocess.TimeoutExpired:
-        subprocess.run(["docker", "kill", name], capture_output=True, check=False)
-        return Detonation(mode, None, True, "", "", "", error="container did not stop; killed")
+    # Captures are stored 0600; the sandbox user (65534) needs a readable copy. Stage it
+    # in a private 0711 directory so only the container can open it by name.
+    with tempfile.TemporaryDirectory(prefix="specimen-") as staging:
+        os.chmod(staging, 0o711)
+        staged = os.path.join(staging, uuid.uuid4().hex)
+        shutil.copyfile(sample, staged)
+        os.chmod(staged, 0o444)
+        command = docker_command(staged, mode, seconds, image, name)
+        try:
+            proc = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=seconds + 30)
+        except subprocess.TimeoutExpired:
+            subprocess.run(["docker", "kill", name], capture_output=True, check=False)
+            return Detonation(mode, None, True, "", "", "", error="container did not stop; killed")
     exit_status, trace, host_trace, output = parse_frames(proc.stdout)
     error = None
     if exit_status is None:
         error = (proc.stderr or "no output from sandbox").strip()[-500:]
+    elif output.startswith("SANDBOX ERROR:"):
+        error = output
     # `timeout -s KILL` exits 137 when it had to kill the sample.
     return Detonation(mode, exit_status, exit_status == 137, trace, host_trace, output, error)

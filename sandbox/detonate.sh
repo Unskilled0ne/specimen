@@ -5,7 +5,12 @@
 mode="$1"; seconds="${2:-30}"
 work=/tmp/run
 mkdir -p "$work"
-cp /in/sample "$work/sample"
+if ! cp /in/sample "$work/sample" 2>/tmp/cp.err; then
+  echo "===SPECIMEN-EXIT=== 3"
+  echo "===SPECIMEN-ERROR==="
+  cat /tmp/cp.err
+  exit 3
+fi
 chmod 0755 "$work/sample"
 cd "$work" || exit 1
 

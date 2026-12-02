@@ -75,3 +75,13 @@ def test_sample_cannot_reach_the_network(sandbox_image, tmp_path):
     assert "CONNECTED" not in result.output
     # Only the loopback interface exists, so there is no default route.
     assert "00000000" not in result.output.split("Iface", 1)[-1]
+
+
+def test_private_sample_is_still_detonated(sandbox_image, samples, tmp_path):
+    """ShadowPot stores captures 0600; the sandbox runs as another user."""
+    private = tmp_path / "payload.quarantine"
+    private.write_bytes(samples["x86_64"].read_bytes())
+    private.chmod(0o600)
+    result = sandbox.detonate(str(private), "native", seconds=10)
+    assert result.error is None
+    assert "198.51.100.23" in result.trace
