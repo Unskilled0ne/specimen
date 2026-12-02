@@ -58,7 +58,7 @@ def test_wazuh_rule_is_well_formed():
     root = ET.fromstring(wazuh.RULE_XML.split("-->", 1)[1])
     rule = root.find("rule")
     assert rule.get("id") == "100700"
-    assert rule.find("list").get("field") == "sha256_after"
+    assert rule.find("list").get("field") == "sha256"
 
 
 class _Herald(http.server.BaseHTTPRequestHandler):
@@ -104,6 +104,7 @@ def test_pipeline_processes_queue_once(tmp_path):
         wazuh_list,
         f"http://127.0.0.1:{httpd.server_address[1]}/event",
         detonate=False,
+        wazuh_reload=f"touch {tmp_path / 'reloaded'}",
     )
     done = p.run_once()
     httpd.shutdown()
@@ -115,4 +116,5 @@ def test_pipeline_processes_queue_once(tmp_path):
     assert (outbox / f"{sha}.json").exists()
     assert sha in wazuh_list.read_text()
     assert _Herald.received[-1]["channel"] == "orange-soapstone"
+    assert (tmp_path / "reloaded").exists()  # list changed, so Wazuh was told to reload
     assert p.run_once() == []  # already analysed

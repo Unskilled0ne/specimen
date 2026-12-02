@@ -36,6 +36,9 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("--herald-url", default=env("SPECIMEN_HERALD_URL", ""))
     w.add_argument("--interval", type=int, default=int(env("SPECIMEN_INTERVAL", "60")))
     w.add_argument("--timeout", type=int, default=int(env("SPECIMEN_TIMEOUT", "30")))
+    w.add_argument(
+        "--wazuh-reload", default=env("SPECIMEN_WAZUH_RELOAD", ""), help="command run after the hash list changes"
+    )
     w.add_argument("--once", action="store_true", help="process the queue once and exit")
 
     sub.add_parser("wazuh-rule", help="print the Wazuh rule that consumes the hash list")
@@ -60,7 +63,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     pipeline = Pipeline(
-        args.quarantine, args.reports, args.events, args.outbox, args.wazuh_list, args.herald_url, seconds=args.timeout
+        args.quarantine,
+        args.reports,
+        args.events,
+        args.outbox,
+        args.wazuh_list,
+        args.herald_url,
+        seconds=args.timeout,
+        wazuh_reload=args.wazuh_reload,
     )
     if args.once:
         pipeline.run_once()

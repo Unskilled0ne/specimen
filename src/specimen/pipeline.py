@@ -15,6 +15,8 @@ import hashlib
 import json
 import logging
 import os
+import shlex
+import subprocess
 import time
 import urllib.request
 from pathlib import Path
@@ -62,6 +64,7 @@ class Pipeline:
         herald_url: str = "",
         detonate: bool = True,
         seconds: int = 30,
+        wazuh_reload: str = "",
     ):
         self.quarantine = quarantine
         self.reports = reports
@@ -71,6 +74,10 @@ class Pipeline:
         self.herald_url = herald_url
         self.detonate = detonate
         self.seconds = seconds
+        # Wazuh loads CDB lists at start-up, so a changed list needs a reload command,
+        # e.g. "docker exec <manager> /var/ossec/bin/wazuh-control restart". Run once per batch.
+        self.wazuh_reload = wazuh_reload
+        self._list_changed = False
 
     def pending(self) -> list[Path]:
         samples = sorted(self.quarantine.glob("payload_*.quarantine"), key=lambda p: p.stat().st_mtime)
@@ -87,6 +94,13 @@ class Pipeline:
                 done.append(self.process(sample, captures))
             except Exception:
                 log.exception("analysis of %s failed", sample.name)
+        if self._list_changed and self.wazuh_reload:
+            result = subprocess.run(shlex.split(self.wazuh_reload), capture_output=True, text=True, check=False)
+            if result.returncode != 0:
+                log.warning("wazuh reload failed: %s", result.stderr.strip()[-300:])
+            else:
+                log.info("wazuh reloaded with the updated hash list")
+        self._list_changed = False
         return done
 
     def process(self, sample: Path, captures: dict[str, dict]) -> dict:
@@ -112,7 +126,7 @@ class Pipeline:
             tmp.write_text(bundle)
             os.replace(tmp, self.outbox / f"{data_sha}.json")
         if self.wazuh_list and report["verdict"] != "unknown":
-            wazuh.update_list(self.wazuh_list, data_sha, stix.malware_name(report))
+            self._list_changed |= wazuh.update_list(self.wazuh_list, data_sha, stix.malware_name(report))
         self.announce(report)
         log.info("%s: %s", prefix, report["summary"])
         return report
