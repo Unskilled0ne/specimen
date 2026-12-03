@@ -8,7 +8,7 @@ license = { text = "MIT" }
 authors = [{ name = "Vasilis Tsiamouras" }]
 dependencies = [
     "pyelftools>=0.31",
-    "yara-x>=0.10",
+    "yara-x>=1.25.0",
     "stix2>=3.0",
 ]
 
