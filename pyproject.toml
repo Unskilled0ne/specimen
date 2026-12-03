@@ -7,7 +7,7 @@ requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Vasilis Tsiamouras" }]
 dependencies = [
-    "pyelftools>=0.31",
+    "pyelftools>=0.33",
     "yara-x>=0.10",
     "stix2>=3.0",
 ]
