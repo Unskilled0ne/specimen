@@ -1,3 +1,5 @@
+> **Moved.** This project now lives in [`defense-stack/specimen`](https://github.com/Unskilled0ne/defense-stack/tree/main/specimen) with its full history. This repository is archived.
+
 # Specimen
 
 **Automated triage for malware captured by honeypots.** Specimen takes every payload an attacker downloads into [ShadowPot](https://github.com/Unskilled0ne/shadowpot), detonates it in an isolated container for whichever CPU it was built for (x86-64, ARM, MIPS, PowerPC and more), maps what it *did* to MITRE ATT&CK with the syscall that proves each technique, and publishes the result as STIX 2.1 for OpenCTI, a hash list for Wazuh and a message for Discord.
